@@ -1,0 +1,521 @@
+*llama.txt*  Локальный llama.cpp внутри Vim
+*llama-vim*  C++17 и Oracle, без облака
+
+Автор: собрано для локальной работы с крупными C++ проектами.
+Лицензия: используйте как угодно в своих проектах.
+
+==============================================================================
+СОДЕРЖАНИЕ                                                    *llama-contents*
+
+  1. Зачем и принципы ................................ |llama-intro|
+  2. Требования ...................................... |llama-requirements|
+  3. Установка ....................................... |llama-install|
+  4. Настройки ....................................... |llama-config|
+  5. Быстрый старт ................................... |llama-quickstart|
+  6. Команды ......................................... |llama-commands|
+  7. Клавиши ......................................... |llama-mappings|
+  8. Контекст проекта ................................ |llama-context|
+  9. Oracle .......................................... |llama-oracle|
+ 10. Приватность ..................................... |llama-privacy|
+ 11. Скорость и модели ............................... |llama-performance|
+ 12. Диагностика ..................................... |llama-troubleshooting|
+
+==============================================================================
+1. ЗАЧЕМ И ПРИНЦИПЫ                                             *llama-intro*
+
+llama.vim — небольшой плагин, который соединяет Vim с локальным
+llama-server из llama.cpp. Модель работает на этом же ноутбуке; наружу
+не уходит ни запрос, ни файл, ни фрагмент кода.
+
+Основные идеи:
+  - никаких облачных API и загрузок данных;
+  - никакого Python и +terminal: только +job/+channel и curl;
+  - работа с большим legacy-проектом через ctags, grep и #include-граф,
+    а не через embeddings;
+  - правки применяются в буфер с возможностью отмены через |u|;
+  - Oracle — только локальный sqlplus, read-only по умолчанию.
+
+==============================================================================
+2. ТРЕБОВАНИЯ                                            *llama-requirements*
+
+  - Vim 8.2+ с +job, +channel и +popupwin. Проверка: >
+      :echo has('job') has('channel') has('popupwin')
+<
+  - llama-server, llama-cli из llama.cpp (собранные локально);
+  - модели .gguf на диске;
+  - curl, ctags (Universal Ctags), grep, timeout;
+  - для Oracle: sqlplus (Oracle Instant Client) и локальный экземпляр
+    Oracle в Docker или на хосте.
+
+Плагин НЕ требует +terminal и +python3.
+
+==============================================================================
+3. УСТАНОВКА                                                *llama-install*
+
+Плагин уже находится здесь: >
+  ~/.vim/pack/llama/start/llama-vim
+<
+Для новой машины скопируйте каталог целиком в ту же точку. Затем: >
+  chmod +x ~/.vim/pack/llama/start/llama-vim/bin/llama-server-ctl
+  chmod +x ~/.vim/pack/llama/start/llama-vim/bin/llama-index.sh
+  vim -c 'helptags ~/.vim/pack/llama/start/llama-vim/doc' -c q
+<
+Проверка: >
+  :LlamaSelfTest
+<
+Скрипт управления сервером: >
+  ~/.vim/pack/llama/start/llama-vim/bin/llama-server-ctl start 3b
+  ~/.vim/pack/llama/start/llama-vim/bin/llama-server-ctl status
+  ~/.vim/pack/llama/start/llama-vim/bin/llama-server-ctl stop
+<
+
+==============================================================================
+4. НАСТРОЙКИ                                                  *llama-config*
+
+Сервер и модель: >
+  ~/.config/llama-vim/config.sh
+<
+Основные переменные: >
+  LLAMA_BIN_DIR       каталог сборки llama.cpp
+  LLAMA_MODEL_DIR     каталог с .gguf
+  LLAMA_HOST          127.0.0.1 (другие адреса запрещены)
+  LLAMA_PORT          8080
+  LLAMA_THREADS       3
+  LLAMA_CTX           4096
+  LLAMA_PARALLEL      1
+  LLAMA_DEFAULT_MODEL 3b
+  LLAMA_START_TIMEOUT 180
+<
+Плагин: >
+  ~/.config/llama-vim/llama.vim
+<
+Полезные глобальные переменные: >
+  g:llama_server_url        'http://127.0.0.1:8080'
+  g:llama_allow_remote      0   (не включайте без необходимости)
+  g:llama_model             '3b'
+  g:llama_context_chars     9000
+  g:llama_history_chars     6000
+  g:llama_max_tokens        700
+  g:llama_temperature       0.2
+  g:llama_enable_thinking   0   (для Qwen3/3.5; 0 — без reasoning)
+  g:llama_auto_server       1
+  g:llama_complete_enabled  1
+  g:llama_complete_tokens   100
+  g:llama_output_height     16
+  g:llama_chat_width        92
+  g:llama_review_batch      5
+  g:llama_review_batch_max  40
+  g:llama_review_max_lines  240
+  g:llama_review_file_lines 400
+  g:llama_no_default_mappings 0
+<
+Oracle: >
+  ~/.config/llama-vim/oracle.env
+<
+Пример: >
+  LLAMA_ORACLE_CONNECT='system/пароль@//127.0.0.1:1521/FREEPDB1'
+  LLAMA_ORACLE_SCHEMA=''
+  LLAMA_ORACLE_ALLOW_WRITE=0
+  LLAMA_ORACLE_TIMEOUT=90
+<
+Пароль не попадает в аргументы процесса: sqlplus получает его через stdin.
+
+Отдельная схема для восстановления скриптов: >
+  g:llama_oracle_restore_user        'LLAMA_RESTORE'
+  g:llama_oracle_restore_tablespace  'USERS'
+  g:llama_oracle_restore_password    ''  (пусто — спросить/сгенерировать)
+<
+Пароль созданной схемы сохраняется в
+`~/.config/llama-vim/oracle-restore.env` с правами 600.
+
+Параметры выполнения плана: >
+  g:llama_oracle_restore_risky        0   " 1 — включить DROP/TRUNCATE/DELETE
+  g:llama_oracle_restore_classes      []  " [] — все классы
+  g:llama_oracle_restore_defines      {}  " значения &&-переменных
+  g:llama_oracle_restore_schema_map   {}  " переопределить DBO./USAGE.
+  g:llama_oracle_restore_timeout      120 " секунд на один файл
+  g:llama_oracle_restore_compile_timeout 300
+  g:llama_oracle_restore_max          0   " 0 — без ограничения
+<
+`g:llama_oracle_restore_classes` принимает список классов, например
+`['table', 'sequence', 'view', 'package_spec', 'package_body']`.
+`g:llama_oracle_restore_defines` — словарь `&&VAR` → значение;
+для переменных `TS_*` по умолчанию подставляется tablespace схемы.
+
+==============================================================================
+5. БЫСТРЫЙ СТАРТ                                          *llama-quickstart*
+
+  1. Запустите сервер (или дайте плагину сделать это самому): >
+       :LlamaStart 3b
+<
+  2. Откройте C++ файл и поставьте курсор на функцию.
+  3. Нажмите `<Leader>ae` — объяснение, `<Leader>av` — code review.
+  4. Для правки: `<Leader>af` (исправить и применить) или
+     `<Leader>ai` (изменить по инструкции).
+  5. Для проекта один раз выполните: >
+       :LlamaIndex
+       :LlamaInitProject
+<
+  6. Чат: `<Leader>ac`, вопрос вводится после приглашения `llama>`.
+
+==============================================================================
+6. КОМАНДЫ                                                *llama-commands*
+
+Чат и вопросы: >
+  :LlamaAsk [текст]        спросить; без текста — приглашение
+  :LlamaChat               показать/открыть чат
+  :LlamaChatNew            новый чат (пересобрать контекст)
+  :LlamaChatAttach         добавить текущий контекст в системный промпт
+<
+Работа с кодом (normal — функция под курсором, visual — выделение): >
+  :LlamaExplain            объяснить фрагмент
+  :LlamaReview             code review фрагмента
+  :LlamaImpact             оценить влияние изменений
+  :LlamaFix                исправить и применить в буфер
+  :LlamaRefactor           отрефакторить и применить
+  :LlamaTests              сгенерировать GoogleTest
+  :LlamaDoc                добавить Doxygen-комментарии
+  :LlamaOptimize           предложить оптимизацию
+  :LlamaEdit [инструкция]  изменить фрагмент по инструкции
+  :'<,'>LlamaEdit ...      то же по явно выделенному диапазону
+<
+  Примечание: `:LlamaEdit` без диапазона сам определяет функцию под
+  курсором. Выделение в visual mode имеет приоритет.
+  После применения правки фокус возвращается в исходный файл, поэтому
+  `u` отменяет изменение кода, а `:LlamaLastDiff` показывает diff.
+
+Ошибки и diff: >
+  :LlamaFixErrors          взять ошибки из loclist/quickfix и исправить
+  :LlamaLastDiff           показать diff последней применённой правки
+<
+Символы и индекс: >
+  :LlamaSymbol             определение символа под курсором
+  :LlamaCallers            использования символа (grep)
+  :LlamaIndex              построить .llama/tags, files.txt, map.md
+  :LlamaContext            показать текущий собранный контекст
+  :LlamaInitProject        создать/открыть .llama/project.md
+<
+Review файла и функций: >
+  :LlamaReviewFile         review файла целиком (большой файл — по функциям)
+  :LlamaReviewFunctions    список функций файла из ctags
+  :LlamaReviewBatch [N]    review первых N функций (по умолчанию 5)
+  :LlamaReviewBatch all    review всех функций (до g:llama_review_batch_max)
+<
+Автодополнение: >
+  :LlamaComplete           сгенерировать продолжение и вставить
+  :LlamaCancel             отменить текущий запрос/дополнение
+<
+Oracle: >
+  :LlamaOracleAsk [текст]  вопрос → SQL (в буфер llama://oracle-sql)
+  :LlamaOracleSchema [owner]  обновить кэш схемы
+  :LlamaOracleSchema! [owner] перечитать oracle.env и обновить схему
+  :LlamaOracleRun          выполнить SQL (read-only)
+  :LlamaOracleRun!         выполнить изменение (нужен allow_write)
+  :LlamaOracleExplain      EXPLAIN PLAN для SQL
+  :LlamaOracleDescribe T   DESC таблицы
+  :LlamaOracleTest         проверить подключение
+  :LlamaOracleCommit       COMMIT
+  :LlamaOracleRollback     ROLLBACK
+<
+Отдельная схема и скрипты: >
+  :LlamaOracleSchemaCreate [name]   показать план создания схемы
+  :LlamaOracleSchemaCreate! [name]  создать/обновить схему (нужен allow_write)
+  :LlamaOracleSchemaDrop [name]     показать план удаления
+  :LlamaOracleSchemaDrop! [name]    удалить схему (ввести имя для подтверждения)
+  :LlamaOracleSchemaStatus          состояние отдельной схемы
+  :LlamaOracleSchemaList            пользовательские схемы в PDB
+  :LlamaOracleScripts [dir]         инвентаризация SQL-скриптов (read-only)
+  :LlamaOracleRestore [dir]         показать план выполнения
+  :LlamaOracleRestore! [dir]        выполнить план в restore-схеме
+  :LlamaOracleCompile [name]        показать план компиляции
+  :LlamaOracleCompile! [name]       скомпилировать невалидные объекты
+<
+Сервер: >
+  :LlamaStart [alias]      запустить (3b, 7b, 1.3b, 2b, 4b или путь .gguf)
+  :LlamaRestart [alias]    перезапустить
+  :LlamaStop               остановить
+  :LlamaStatus             статус
+  :LlamaModels             список моделей
+  :LlamaLogs [N]           последние N строк лога сервера
+  :LlamaModel [alias]      показать/сменить модель
+  :LlamaMenu               меню действий
+  :LlamaSelfTest           диагностика окружения
+<
+
+==============================================================================
+7. КЛАВИШИ                                                  *llama-mappings*
+
+Префикс C++ и чата — `<Leader>a`, Oracle — `<Leader>o`.
+
+  <Leader>aa   LlamaAsk
+  <Leader>ac   LlamaChat
+  <Leader>aN   LlamaChatNew
+  <Leader>aA   LlamaChatAttach
+
+  <Leader>ae   LlamaExplain
+  <Leader>av   LlamaReview
+  <Leader>af   LlamaFix
+  <Leader>aR   LlamaRefactor
+  <Leader>at   LlamaTests
+  <Leader>ad   LlamaDoc
+  <Leader>aF   LlamaFixErrors
+  <Leader>aD   LlamaLastDiff
+
+  <Leader>ai   LlamaEdit (normal — функция, visual — выделение)
+  <Leader>aw   LlamaReviewFile (файл целиком)
+  <Leader>aU   LlamaReviewFunctions (список функций из ctags)
+  <Leader>aV   LlamaReviewBatch
+  <Leader>aC   LlamaComplete
+  <C-l>        в insert: сгенерировать/принять дополнение
+
+  <Leader>as   LlamaSymbol
+  <Leader>au   LlamaCallers
+  <Leader>aI   LlamaIndex
+  <Leader>aP   LlamaContext
+  <Leader>am   LlamaMenu
+  <Leader>aS   LlamaSelfTest
+  <Leader>aT   LlamaStatus
+  <Leader>aK   LlamaStop
+
+  <Leader>oq   LlamaOracleAsk
+  <Leader>os   LlamaOracleSchema
+  <Leader>oS   LlamaOracleSchema!
+  <Leader>or   LlamaOracleRun
+  <Leader>oR   LlamaOracleRun!
+  <Leader>oe   LlamaOracleExplain
+  <Leader>od   LlamaOracleDescribe (слово под курсором)
+  <Leader>oc   LlamaOracleCommit
+  <Leader>ob   LlamaOracleRollback
+  <Leader>oT   LlamaOracleTest
+  <Leader>oN   LlamaOracleSchemaCreate (план)
+  <Leader>oW   LlamaOracleSchemaCreate! (создать схему)
+  <Leader>oI   LlamaOracleSchemaStatus
+  <Leader>oL   LlamaOracleSchemaList
+  <Leader>oF   LlamaOracleScripts (инвентаризация)
+  <Leader>oX   LlamaOracleRestore (план)
+  <Leader>oE   LlamaOracleRestore! (выполнить)
+  <Leader>oC   LlamaOracleCompile (план компиляции)
+
+Отключить маппинги: >
+  let g:llama_no_default_mappings = 1
+<
+В чат-буфере: `q` — закрыть, `<Leader>aX` — отменить запрос.
+
+==============================================================================
+8. КОНТЕКСТ ПРОЕКТА                                         *llama-context*
+
+Плагин не использует embeddings и не отправляет проект никуда.
+Контекст собирается локально и ограничивается по размеру:
+
+  - `.llama/project.md` — описание проекта, архитектура, соглашения;
+  - `.llama/tags` — ctags-индекс, определения символов;
+  - `.llama/map.md` — карта «файл → ключевые символы»;
+  - текущая функция или SQL-оператор;
+  - include-граф (для C++);
+  - grep-использования (для review/fix/impact);
+  - ошибки loclist/quickfix;
+  - git diff (если проект в git);
+  - `.llama/oracle-schema.md` — кэш схемы Oracle.
+
+Корень проекта ищется вверх по маркерам `.llama`, `compile_commands.json`,
+`.git`, `CMakeLists.txt`, `Makefile`. Можно задать явно: >
+  let g:llama_project_root = '/path/to/project'
+<
+Для apply-операций (fix/refactor/doc/edit) контекст ограничен ~3000
+символами, потому что сам фрагмент уже передаётся отдельно. Для explain
+и review используется g:llama_context_chars (по умолчанию 9000).
+
+Первый запуск в большом проекте: >
+  :LlamaIndex
+  :LlamaInitProject
+<
+Индексация может занять несколько минут; она идёт в фоне, Vim остаётся
+работоспособным.
+
+==============================================================================
+9. ORACLE                                                     *llama-oracle*
+
+Доступ идёт через локальный `sqlplus -S -L /nolog`; пароль передаётся
+через stdin. По умолчанию разрешены только read-only запросы
+(SELECT/WITH/EXPLAIN/DESC/SHOW без FOR UPDATE).
+
+Запись:
+  1. В oracle.env: >
+       LLAMA_ORACLE_ALLOW_WRITE=1
+<
+  2. Выполнить с bang и подтверждением: >
+       :LlamaOracleRun!
+<
+  3. Плагин добавит COMMIT и спросит подтверждение.
+
+Схема: >
+  :LlamaOracleSchema            # схемы из LLAMA_ORACLE_SCHEMA
+  :LlamaOracleSchema SCOTT      # конкретная схема
+  :LlamaOracleSchema!           # перечитать oracle.env
+<
+Кэш схемы лежит в `<root>/.llama/oracle-schema.md` и автоматически
+попадает в контекст SQL-вопросов.
+
+ОТДЕЛЬНАЯ СХЕМА ДЛЯ ВОССТАНОВЛЕНИЯ
+
+Плагин умеет создать в FREEPDB1 отдельного пользователя-схему, не
+трогая SYSTEM и PDBADMIN. Сначала посмотрите план: >
+  :LlamaOracleSchemaCreate
+  :LlamaOracleSchemaCreate DBO
+<
+Затем выполните с bang: >
+  :LlamaOracleSchemaCreate!
+  :LlamaOracleSchemaCreate! DBO
+<
+Что делает команда:
+  - подключается основным пользователем из oracle.env;
+  - создаёт пользователя с паролем, DEFAULT TABLESPACE и квотой;
+  - выдаёт CONNECT, RESOURCE, CREATE TABLE/VIEW/SEQUENCE/PROCEDURE/
+    TYPE/TRIGGER/SYNONYM/JOB/MATERIALIZED VIEW;
+  - если схема уже есть, обновляет пароль, квоту и гранты, но НЕ удаляет
+    объекты;
+  - сохраняет подключение новой схемы в
+    `~/.config/llama-vim/oracle-restore.env` (chmod 600).
+<
+Пароль: если `g:llama_oracle_restore_password` пуст, плагин спросит его
+через `inputsecret`; пустой ввод — сгенерировать. Пароль не печатается в
+выводе и не попадает в аргументы процесса.
+
+Имя схемы проверяется: 1–30 символов, буква в начале, затем буквы,
+цифры, `_ $ #`. Системные схемы удалять запрещено. Для удаления нужно
+ввести имя схемы вручную: >
+  :LlamaOracleSchemaDrop DBO
+  :LlamaOracleSchemaDrop! DBO
+<
+Если прикладные скрипты содержат жёсткие ссылки `DBO.таблица`, можно
+создать схему с именем `DBO` — тогда ссылки работают без переписывания.
+Для изолированного восстановления используйте `LLAMA_RESTORE`: при
+выполнении плана плагин заменит `DBO.`/`USAGE.` на имя этой схемы.
+
+ИНВЕНТАРИЗАЦИЯ SQL-СКРИПТОВ
+
+Команда читает только заголовки файлов и ничего не выполняет: >
+  :LlamaOracleScripts
+  :LlamaOracleScripts /path/to/project
+<
+Она находит `*.sql` рекурсивно (кроме `.llama`, `.git`, `node_modules`,
+`.cache`, `build`, `Objs`), классифицирует файлы (table, view, package,
+procedure, type, sequence, data и т.д.), отмечает MSSQL, точные дубли по
+SHA-256, `DROP/TRUNCATE/DELETE`, `@`-включения и `&&`-переменные.
+Результат: >
+  <root>/.llama/oracle/scripts.tsv
+  <root>/.llama/oracle/scripts.md
+<
+Содержимое скриптов в вывод не печатается.
+
+ВЫПОЛНЕНИЕ ПЛАНА
+
+Сначала посмотрите план; команда ничего не выполняет: >
+  :LlamaOracleRestore
+  :LlamaOracleRestore /path/to/project
+<
+Затем выполните с bang: >
+  :LlamaOracleRestore!
+<
+Плагин читает `scripts.tsv`, выполняет файлы через `sqlplus` от имени
+restore-схемы и пишет отчёт/лог: >
+  <root>/.llama/oracle/restore.md
+  <root>/.llama/oracle/restore.log
+<
+Порядок классов: package spec, type, sequence, table, index, view,
+package body, procedure, function, trigger, synonym, grant, plsql, data,
+unknown. MSSQL и точные дубли пропускаются.
+
+Что плагин делает с чужими скриптами:
+  - `CONNECT`, `EXIT`, `WHENEVER`, `SET DEFINE`, `SPOOL`, `HOST`,
+    `ACCEPT` удаляются; вместо них ставится своё подключение и
+    `WHENEVER SQLERROR CONTINUE`;
+  - `DBO.` и `USAGE.` по умолчанию заменяются на имя restore-схемы;
+  - `&&TS_DBO_TAB`, `&&TS_USAGE_TAB`, `&&TS_USAGE_INDX` заменяются на
+    tablespace restore-схемы;
+  - остальные `&&`-переменные берутся из
+    `g:llama_oracle_restore_defines`; если значения нет, файл
+    пропускается и переменная показывается в отчёте;
+  - файлы с `DROP`/`TRUNCATE`/`DELETE` по умолчанию пропускаются;
+    включение: `let g:llama_oracle_restore_risky = 1` и ввод `yes`;
+  - файлы с `@`-включениями и `ACCEPT` пропускаются (нужен ручной
+    запуск);
+  - после выполнения вызывается `DBMS_UTILITY.COMPILE_SCHEMA` и
+    показываются невалидные объекты.
+
+Проверить/повторить компиляцию можно отдельно: >
+  :LlamaOracleCompile
+  :LlamaOracleCompile!
+<
+Если создана схема `DBO`, переименование `DBO.` не нужно. Если выбрана
+`LLAMA_RESTORE`, плагин перенаправит `DBO.`/`USAGE.` в неё; отключить
+или изменить соответствие можно через
+`g:llama_oracle_restore_schema_map`.
+
+Важно: выполнение идёт в отдельной схеме, но скрипты могут содержать
+гранты отсутствующим ролям и обращения к объектам базовой поставки.
+Такие файлы попадут в отчёт как ошибки; это ожидаемо, если в PDB нет
+полной базовой схемы.
+
+Типичный сценарий: >
+  :LlamaOracleSchema
+  :LlamaOracleAsk найди зависшие заказы за последние сутки
+  <Leader>or
+  <Leader>oe
+<
+
+==============================================================================
+10. ПРИВАТНОСТЬ                                             *llama-privacy*
+
+  - llama#cfg() разрешает только http://127.0.0.1, http://localhost и
+    http://[::1] с явным портом. Иное считается ошибкой;
+  - весь HTTP идёт через curl на localhost;
+  - скрипт server-ctl отказывается запускаться с HOST, отличным от
+    localhost;
+  - никаких внешних API, телеметрии, загрузок моделей и «облачных»
+    функций в плагине нет;
+  - Oracle-подключение задаётся только в локальном oracle.env.
+
+Если вы сознательно хотите разрешить другой адрес (например, свой
+сервер в локальной сети), установите `g:llama_allow_remote = 1`.
+По умолчанию этого делать не нужно.
+
+==============================================================================
+11. СКОРОСТЬ И МОДЕЛИ                                 *llama-performance*
+
+Замеры на ноутбуке без GPU (i5-4200M, 4 потока, 11 ГБ RAM):
+  - Qwen2.5-Coder-3B Q4_K_M: ~12.5 t/s prefill, ~3.3–4.9 t/s генерация;
+  - Qwen2.5-Coder-7B Q4_K_M: ~4.1 t/s prefill, ~2.2 t/s генерация;
+  - DeepSeek-Coder-1.3B Q4_K_M: ~11 t/s генерация.
+
+Практический вывод: 3B — основной рабочий вариант; 7B заметно медленнее
+и сильнее нагружает машину; 1.3B быстрая, но слабее в сложном коде.
+Oracle в фоне и индексация ctags заметно замедляют генерацию.
+
+Сервер запускается с `-t 3 -c 4096 -np 1 --cache-reuse 256 --jinja`.
+Если не хватает контекста, увеличьте LLAMA_CTX (потребуется больше RAM).
+
+==============================================================================
+12. ДИАГНОСТИКА                                       *llama-troubleshooting*
+
+`LlamaSelfTest` показывает: Vim, job/channel/popupwin, curl/ctags/sqlplus,
+health сервера, список моделей, тестовый запрос, состояние индекса,
+project.md, compile_commands.json и Oracle.
+
+Сервер не запускается: >
+  ~/.vim/pack/llama/start/llama-vim/bin/llama-server-ctl logs 80
+  :LlamaStatus
+<
+Нет функций в review: >
+  :LlamaIndex
+  :LlamaReviewFunctions
+<
+Медленно: переключитесь на 3b, закройте лишние программы, не запускайте
+Oracle-тяжёлые запросы во время генерации.
+
+Изменение не применилось: файл изменился после запроса — плагин не
+трогает буфер, а показывает diff. Повторите команду.
+
+Отмена: `:LlamaCancel` или `<Leader>aX` в чате.
+
+vim:tw=78:ts=8:ft=help:norl:

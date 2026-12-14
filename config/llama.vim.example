@@ -1,0 +1,45 @@
+" llama.vim — параметры Vim-плагина.
+" Скопируйте в ~/.config/llama-vim/llama.vim и исправьте под себя.
+
+" Алиас модели: 3b, 7b, 1.3b, 2b, 4b или путь к .gguf.
+let g:llama_model = '4b'
+
+" Язык ответов. Код, SQL и идентификаторы не переводятся.
+let g:llama_lang = 'ru'
+
+" Сколько символов контекста проекта отправлять в модель.
+" ~3 символа = 1 токен. Меньше — быстрее, больше — полезнее.
+let g:llama_context_chars = 4500
+
+" Максимум токенов ответа. Должен быть не больше LLAMA_N_PREDICT.
+let g:llama_max_tokens = 8192
+let g:llama_temperature = 0.2
+
+" Автозапуск локального сервера при первом запросе.
+let g:llama_auto_server = 1
+
+" Подмешивать вызовы функций (grep) в контекст review/fix.
+let g:llama_context_callers = 1
+
+" Автодополнение в insert mode по <C-l>.
+let g:llama_complete_enabled = 1
+let g:llama_complete_tokens = 100
+
+" Высота панели вывода и ширина чата.
+let g:llama_output_height = 16
+let g:llama_chat_width = 92
+
+" Корень проекта. Пусто — автопоиск по .llama, .git, compile_commands.json,
+" CMakeLists.txt, Makefile. Для большого C++ проекта лучше указать явно.
+" let g:llama_project_root = '/path/to/project'
+
+" Приватность: запрет инструментов, которые могут обратиться в интернет.
+" webfetch выполняет curl на произвольный URL, bash может запустить что угодно.
+let g:llama_ai_allow_web  = 0
+let g:llama_ai_allow_bash = 0
+
+" Полностью отключить инструменты модели (read/write/edit/glob/grep/bash/webfetch):
+" let g:llama_ai_enable_tools = 0
+
+" Отключить стандартные маппинги <Leader>a*:
+" let g:llama_no_default_mappings = 1

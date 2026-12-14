@@ -1,0 +1,349 @@
+# llama.vim — руководство по настройке и работе
+
+Проверено по локальным файлам ~/.vim/pack/llama и ~/.config/llama-vim.
+Сеть не использовалась. Все действия ниже выполняются от пользователя, root не нужен.
+
+---
+
+## 1. Что фактически загружается
+
+При обычном запуске Vim автоматически подхватываются два пакета:
+
+| Каталог | Что даёт |
+|---|---|
+| ~/.vim/pack/llama/start/llama-ai | чат, explain/review/fix/refactor/doc/tests, автодополнение, индекс, инструменты, управление сервером |
+| ~/.vim/pack/llama/start/llama-oracle | Oracle: SQL, схема, restore, компиляция |
+
+~/.vim/pack/llama/opt/llama-vim — объединённая версия, автоматически не загружается.
+Комментарий в ~/.vimrc про start/llama-vim устарел: такого каталога нет.
+
+Следствие: команды :LlamaReviewFile, :LlamaReviewFunctions, :LlamaReviewBatch и клавиши
+<Leader>aw, <Leader>aU, <Leader>aV объявлены, но в текущей сборке нет
+autoload/llama/review.vim, поэтому вызов даёт E117: Unknown function.
+Для review используйте :LlamaReview / <Leader>av (функция под курсором или выделение).
+
+---
+
+## 2. Принцип работы
+
+    Vim  ->  curl/job_start  ->  http://127.0.0.1:8080  ->  llama-server (llama.cpp)
+
+- только localhost, без облачных API и телеметрии;
+- не нужны +python3 и +terminal;
+- сервер запускается автоматически при первом запросе;
+- Oracle — через локальный sqlplus, пароль передаётся через stdin;
+- контекст проекта собирается локально: ctags, grep, #include-граф, .llama/project.md.
+
+---
+
+## 3. Файлы конфигурации
+
+| Файл | Назначение |
+|---|---|
+| ~/.config/llama-vim/llama.vim | параметры Vim-плагина (g:llama_*) |
+| ~/.config/llama-vim/config.sh | параметры запуска llama-server (LLAMA_*) |
+| ~/.config/llama-vim/oracle.env | подключение к Oracle |
+| ~/.config/llama-vim/oracle-restore.env | создаётся автоматически для restore-схемы, chmod 600 |
+| <проект>/.llama/project.md | описание проекта для модели |
+| <проект>/.llama/tags, files.txt, map.md | индекс проекта |
+| <проект>/.llama/oracle-schema.md | кэш схемы Oracle |
+
+llama.vim читается при старте Vim. config.sh читается при каждом запуске сервера.
+После правки llama.vim перезапустите Vim; после config.sh — :LlamaRestart.
+
+---
+
+## 4. Быстрый старт
+
+    :LlamaStart 4b
+    :LlamaStatus
+    :LlamaIndex          " один раз для проекта
+    :LlamaInitProject    " один раз, затем заполнить .llama/project.md
+
+Дальше в C++-файле: <Leader>ae, <Leader>av, <Leader>af, <Leader>ai, <Leader>ac.
+
+---
+
+## 5. Команды
+
+### Чат и работа с кодом
+
+| Команда | Действие |
+|---|---|
+| :LlamaAsk [текст] | вопрос в чат; без текста — приглашение llama> |
+| :LlamaChat | открыть/перейти в чат |
+| :LlamaChatNew | новый чат, пересобрать контекст |
+| :LlamaChatAttach | добавить контекст текущего файла в системный промпт |
+| :LlamaExplain | объяснить функцию/выделение — вывод |
+| :LlamaReview | code review — вывод |
+| :LlamaImpact | оценить влияние изменений — вывод |
+| :LlamaFix | исправить и применить в буфер |
+| :LlamaRefactor | рефакторинг и применить |
+| :LlamaTests | сгенерировать GoogleTest — только вывод |
+| :LlamaDoc | Doxygen-комментарии и применить |
+| :LlamaOptimize | предложить оптимизацию — только вывод |
+| :LlamaEdit [инструкция] | изменить по инструкции и применить |
+| :LlamaFixErrors | исправить ошибки из quickfix/loclist и применить |
+| :LlamaLastDiff | diff последней применённой правки |
+
+После apply фокус возвращается в файл; отмена — u; diff — :LlamaLastDiff.
+
+### Символы, индекс, контекст
+
+| Команда | Действие |
+|---|---|
+| :LlamaSymbol | определение символа из .llama/tags |
+| :LlamaCallers | использования символа через grep |
+| :LlamaIndex | построить .llama/tags, files.txt, map.md |
+| :LlamaContext | показать контекст, который уйдёт модели |
+| :LlamaInitProject | создать/открыть .llama/project.md |
+
+### Сервер и диагностика
+
+| Команда | Действие |
+|---|---|
+| :LlamaStart [alias] | запустить сервер |
+| :LlamaRestart [alias] | перезапустить, в т.ч. со сменой модели |
+| :LlamaStop | остановить |
+| :LlamaStatus | статус сервера |
+| :LlamaModels | список .gguf в LLAMA_MODEL_DIR |
+| :LlamaLogs [N] | последние N строк лога, по умолчанию 40 |
+| :LlamaModel [alias] | показать/сменить модель |
+| :LlamaComplete | сгенерировать/вставить дополнение |
+| :LlamaCancel | отменить текущий запрос/дополнение |
+| :LlamaMenu | меню действий |
+| :LlamaSelfTest | диагностика окружения |
+
+Алиасы моделей: 3b, 7b, 1.3b, 2b, 4b или путь к .gguf.
+Важно: если сервер уже работает, :LlamaStart 2b не переключит модель — нужен :LlamaRestart 2b.
+
+### Oracle
+
+| Команда | Действие |
+|---|---|
+| :LlamaOracleAsk [текст] | вопрос -> SQL в llama://oracle-sql |
+| :LlamaOracleSchema [owner] | обновить кэш схемы |
+| :LlamaOracleSchema! [owner] | перечитать oracle.env и обновить схему |
+| :LlamaOracleRun | выполнить SQL read-only |
+| :LlamaOracleRun! | выполнить изменение (нужен ALLOW_WRITE=1, подтверждение y) |
+| :LlamaOracleExplain | EXPLAIN PLAN |
+| :LlamaOracleDescribe TABLE | DESC |
+| :LlamaOracleCommit / :LlamaOracleRollback | COMMIT / ROLLBACK |
+| :LlamaOracleTest | проверить подключение |
+| :LlamaOracleSchemaCreate [!] [name] | план / создать-обновить схему |
+| :LlamaOracleSchemaDrop [!] [name] | план / удалить схему |
+| :LlamaOracleSchemaStatus / :LlamaOracleSchemaList | состояние / список схем |
+| :LlamaOracleScripts [dir] | инвентаризация SQL-скриптов, read-only |
+| :LlamaOracleRestore [!] [dir] | план / выполнить восстановление |
+| :LlamaOracleCompile [!] [name] | план / компиляция невалидных объектов |
+
+---
+
+## 6. Клавиши
+
+Префикс AI/чата — <Leader>a, Oracle — <Leader>o. По умолчанию <Leader> — \.
+
+| Клавиши | Команда |
+|---|---|
+| <Leader>aa | :LlamaAsk |
+| <Leader>ac | :LlamaChat |
+| <Leader>aN | :LlamaChatNew |
+| <Leader>aA | :LlamaChatAttach |
+| <Leader>ae | :LlamaExplain |
+| <Leader>av | :LlamaReview |
+| <Leader>af | :LlamaFix |
+| <Leader>aR | :LlamaRefactor |
+| <Leader>at | :LlamaTests |
+| <Leader>ad | :LlamaDoc |
+| <Leader>ai | :LlamaEdit |
+| <Leader>aF | :LlamaFixErrors |
+| <Leader>aD | :LlamaLastDiff |
+| <Leader>aC | :LlamaComplete |
+| <C-l> в insert | сгенерировать/принять дополнение |
+| <Leader>as | :LlamaSymbol |
+| <Leader>au | :LlamaCallers |
+| <Leader>aI | :LlamaIndex |
+| <Leader>aP | :LlamaContext |
+| <Leader>am | :LlamaMenu |
+| <Leader>aS | :LlamaSelfTest |
+| <Leader>aT | :LlamaStatus |
+| <Leader>aK | :LlamaStop |
+| <Leader>aw / <Leader>aU / <Leader>aV | review файла/функций — в текущей сборке не работают |
+
+В чат-буфере: q — закрыть, <Leader>aX — отменить запрос.
+
+| Клавиши | Oracle |
+|---|---|
+| <Leader>oq | вопрос -> SQL |
+| <Leader>os / <Leader>oS | схема / перечитать env |
+| <Leader>or / <Leader>oR | read-only / изменение |
+| <Leader>oe | EXPLAIN PLAN |
+| <Leader>od | DESC слова под курсором |
+| <Leader>oc / <Leader>ob | COMMIT / ROLLBACK |
+| <Leader>oT | проверка подключения |
+| <Leader>oN / <Leader>oW | план / создать схему |
+| <Leader>oI / <Leader>oL | статус / список схем |
+| <Leader>oF | инвентаризация SQL |
+| <Leader>oX / <Leader>oE | план / выполнить restore |
+| <Leader>oC | план компиляции |
+
+---
+
+## 7. Параметры Vim (~/.config/llama-vim/llama.vim)
+
+| Параметр | По умолчанию | Сейчас | Смысл |
+|---|---:|---:|---|
+| g:llama_model | '3b' | '4b' | алиас/путь модели для запуска |
+| g:llama_server_url | http://127.0.0.1:8080 | default | адрес сервера, только localhost |
+| g:llama_allow_remote | 0 | default | разрешить не-localhost; не включать |
+| g:llama_timeout | 900 | default | таймаут запроса, сек |
+| g:llama_max_tokens | 8192 | 8192 | максимум токенов ответа |
+| g:llama_temperature | 0.2 | 0.2 | температура генерации |
+| g:llama_context_chars | 9000 | 4500 | символов контекста проекта (~3 символа = 1 токен) |
+| g:llama_history_chars | 6000 | default | лимит истории чата |
+| g:llama_lang | 'ru' | 'ru' | язык ответов; код не переводится |
+| g:llama_system_prompt | встроенный | default | переопределить системный промпт |
+| g:llama_enable_thinking | 0 | default | reasoning-режим модели; 0 — быстрее |
+| g:llama_auto_server | 1 | 1 | автозапуск сервера при первом запросе |
+| g:llama_ctl | bin/llama-server-ctl | default | скрипт управления сервером |
+| g:llama_project_root | '' | '~/.vim/pack' | корень проекта; пусто — автопоиск |
+| g:llama_context_callers | 1 | 1 | добавлять grep-вызовы в review/fix/impact |
+| g:llama_output_height | 16 | 16 | высота панели вывода |
+| g:llama_chat_width | 92 | 92 | ширина чата |
+| g:llama_no_default_mappings | 0 | default | отключить маппинги <Leader>a* |
+| g:llama_complete_enabled | 1 | 1 | автодополнение по <C-l> |
+| g:llama_complete_tokens | 100 | 100 | максимум токенов дополнения |
+| g:llama_complete_auto_accept | 0 | default | авто-принятие (одноразовое) |
+| g:llama_ai_enable_tools | 1 | default | разрешить инструменты модели |
+| g:llama_ai_allow_bash | 1 | default | инструмент bash |
+| g:llama_ai_allow_web | 1 | default | инструмент webfetch — выход в интернет |
+| g:llama_config_file | ~/.config/llama-vim/llama.vim | default | путь к этому конфигу |
+
+Примечание: :help llama в некоторых местах устарел (например, max_tokens 700,
+путь start/llama-vim); фактические значения — в таблице выше.
+
+---
+
+## 8. Параметры сервера (~/.config/llama-vim/config.sh)
+
+| Переменная | По умолчанию | Сейчас | Смысл |
+|---|---:|---:|---|
+| LLAMA_BIN_DIR | ~/MY/dev/llama/llama.cpp-master/build/bin | same | каталог llama-server |
+| LLAMA_MODEL_DIR | ~/MY/dev/llama/model | same | каталог .gguf |
+| LLAMA_HOST | 127.0.0.1 | same | только localhost |
+| LLAMA_PORT | 8080 | same | порт |
+| LLAMA_THREADS | 3 | 2 | потоки CPU |
+| LLAMA_CTX | 4096 | 16384 | общий контекст: промпт + ответ |
+| LLAMA_PARALLEL | 1 | 1 | число слотов |
+| LLAMA_CACHE_REUSE | 256 | 256 | переиспользование кэша промпта |
+| LLAMA_N_PREDICT | 4096 | 8192 | жёсткий максимум токенов генерации |
+| LLAMA_START_TIMEOUT | 180 | 180 | ожидание старта, сек |
+| LLAMA_DEFAULT_MODEL | 3b | 4b | модель по умолчанию |
+
+Согласование лимитов: g:llama_max_tokens <= LLAMA_N_PREDICT, а LLAMA_CTX должен быть
+больше промпта плюс ответа. Текущая связка CTX=16384, N_PREDICT=8192, max_tokens=8192
+корректна.
+
+Сервер запускается с:
+--host 127.0.0.1 --no-webui --jinja -t 2 -c 16384 -np 1 -n 8192 --cache-reuse 256
+
+---
+
+## 9. Oracle (~/.config/llama-vim/oracle.env)
+
+| Переменная | По умолчанию | Сейчас | Смысл |
+|---|---:|---:|---|
+| LLAMA_ORACLE_CONNECT | — | system/***@//127.0.0.1:1521/FREEPDB1 | строка подключения; host оставлять localhost |
+| LLAMA_ORACLE_SCHEMA | '' | '' | схемы для кэша; пусто — все несистемные |
+| LLAMA_ORACLE_ALLOW_WRITE | 0 | 1 | разрешить DML/DDL |
+| LLAMA_ORACLE_TIMEOUT | 90 | 90 | таймаут, сек |
+
+Запись выполняется только через :LlamaOracleRun! и подтверждение y; плагин добавляет
+COMMIT. По умолчанию безопаснее ALLOW_WRITE=0.
+
+Параметры restore-схемы:
+
+    let g:llama_oracle_restore_user = 'LLAMA_RESTORE'
+    let g:llama_oracle_restore_tablespace = 'USERS'
+    let g:llama_oracle_restore_password = ''      " пусто — спросить/сгенерировать
+    let g:llama_oracle_restore_risky = 0          " 1 — разрешить DROP/TRUNCATE/DELETE
+    let g:llama_oracle_restore_classes = []       " [] — все классы объектов
+    let g:llama_oracle_restore_defines = {}       " значения &&-переменных
+    let g:llama_oracle_restore_schema_map = {}    " замена DBO./USAGE.
+    let g:llama_oracle_restore_timeout = 120      " сек на файл
+    let g:llama_oracle_restore_compile_timeout = 300
+    let g:llama_oracle_restore_max = 0            " 0 — без ограничения
+
+Отчёты: <проект>/.llama/oracle/restore.md, restore.log, scripts.tsv, scripts.md.
+
+---
+
+## 10. Контекст проекта
+
+g:llama_context_chars ограничивает объём контекста. Для apply-операций (fix, refactor,
+doc, edit) бюджет автоматически снижается до 3000 символов, потому что сам фрагмент
+передаётся отдельно.
+
+g:llama_project_root сейчас принудительно указывает на ~/.vim/pack. Для реального
+C++-проекта укажите его корень или закомментируйте строку, чтобы работал автопоиск
+по маркерам .llama, compile_commands.json, .git, CMakeLists.txt, Makefile.
+
+Первый запуск в большом проекте:
+
+    :LlamaIndex
+    :LlamaInitProject
+
+Индексация идёт в фоне; Vim остаётся рабочим.
+
+---
+
+## 11. Приватность: что обязательно проверить
+
+Плагин сам по себе ходит только на localhost, и llama-server-ctl отказывается
+запускаться с чужим LLAMA_HOST. Но в текущем конфиге не отключены инструменты модели:
+
+- g:llama_ai_allow_web не задан -> по умолчанию 1; инструмент webfetch выполняет
+  curl -sL на произвольный URL;
+- g:llama_ai_allow_bash не задан -> по умолчанию 1; через bash можно выполнить
+  любой shell, включая сетевые команды;
+- write/edit могут менять любые файлы, доступные пользователю.
+
+Чтобы выполнить требование «ничего не уходит в интернет», добавьте в
+~/.config/llama-vim/llama.vim:
+
+    let g:llama_ai_allow_web  = 0
+    let g:llama_ai_allow_bash = 0
+    " при необходимости полностью отключить инструменты:
+    " let g:llama_ai_enable_tools = 0
+
+Затем перезапустите Vim: эти флаги читаются при первой загрузке
+autoload/llama/tools.vim.
+
+Проверка после перезапуска:
+
+    :echo get(g:,'llama_ai_allow_web',1) get(g:,'llama_ai_allow_bash',1) get(g:,'llama_ai_enable_tools',1)
+    :echo get(g:,'llama_allow_remote',0)
+
+Должно быть 0 0 1 (или 0 0 0) и 0.
+
+Дополнительно:
+
+    # права на файл с паролем Oracle
+    chmod 600 ~/.config/llama-vim/oracle.env
+
+Проверьте, что LLAMA_ORACLE_CONNECT указывает на 127.0.0.1, а LLAMA_HOST — не 0.0.0.0.
+
+---
+
+## 12. Диагностика
+
+    :LlamaSelfTest       " Vim, job/channel/popupwin, curl/ctags/sqlplus, health, модели, Oracle
+    :LlamaStatus
+    :LlamaLogs 80
+    :LlamaModels
+    :LlamaRestart 4b     " смена модели или перечитывание config.sh
+    :LlamaCancel         " отмена запроса
+
+Если сервер не стартует — проверьте пути LLAMA_BIN_DIR/LLAMA_MODEL_DIR и лог
+:LlamaLogs 80. Если нет символов — :LlamaIndex, затем :LlamaReviewFunctions
+(в текущей сборке недоступна; используйте :LlamaReview).

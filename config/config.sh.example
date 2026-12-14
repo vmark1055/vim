@@ -1,0 +1,23 @@
+# llama.vim — параметры запуска llama-server.
+# Скопируйте в ~/.config/llama-vim/config.sh и исправьте пути.
+# Разрешён только localhost.
+
+LLAMA_BIN_DIR="$HOME/MY/dev/llama/llama.cpp-master/build/bin"
+LLAMA_MODEL_DIR="$HOME/MY/dev/llama/model"
+LLAMA_HOST=127.0.0.1
+LLAMA_PORT=8080
+
+# Оставьте 2–3 потока, чтобы Vim и Oracle не тормозили.
+LLAMA_THREADS=2
+
+# Общий контекст: системный промпт + история + ответ.
+LLAMA_CTX=16384
+LLAMA_PARALLEL=1
+LLAMA_CACHE_REUSE=256
+
+# Жёсткий максимум токенов генерации.
+LLAMA_N_PREDICT=8192
+LLAMA_START_TIMEOUT=180
+
+# Модель по умолчанию: 3b, 7b, 1.3b, 2b, 4b или путь к .gguf.
+LLAMA_DEFAULT_MODEL=4b
