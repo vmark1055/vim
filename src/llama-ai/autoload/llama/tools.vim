@@ -13,6 +13,7 @@ function! llama#tools#defs() abort
   let tools = []
   call add(tools, {'type': 'function', 'function': {'name': 'read', 'description': 'read file content', 'parameters': {'type': 'object', 'required': ['path'], 'properties': {'path': {'type': 'string'}}}}})
   call add(tools, {'type': 'function', 'function': {'name': 'write', 'description': 'write file', 'parameters': {'type': 'object', 'required': ['path', 'content'], 'properties': {'path': {'type': 'string'}, 'content': {'type': 'string'}}}}})
+  call add(tools, {'type': 'function', 'function': {'name': 'delete', 'description': 'delete file', 'parameters': {'type': 'object', 'required': ['path'], 'properties': {'path': {'type': 'string'}}}}})
   call add(tools, {'type': 'function', 'function': {'name': 'edit', 'description': 'edit file', 'parameters': {'type': 'object', 'required': ['path', 'oldString', 'newString'], 'properties': {'path': {'type': 'string'}, 'oldString': {'type': 'string'}, 'newString': {'type': 'string'}, 'replaceAll': {'type': 'boolean'}}}}})
   call add(tools, {'type': 'function', 'function': {'name': 'glob', 'description': 'find files', 'parameters': {'type': 'object', 'required': ['pattern'], 'properties': {'pattern': {'type': 'string'}, 'path': {'type': 'string'}}}}})
   call add(tools, {'type': 'function', 'function': {'name': 'grep', 'description': 'search text', 'parameters': {'type': 'object', 'required': ['pattern'], 'properties': {'pattern': {'type': 'string'}, 'path': {'type': 'string'}, 'include': {'type': 'string'}}}}})
@@ -46,6 +47,14 @@ function! s:write(p, content) abort
   endif
   call writefile(split(a:content, "\n", 1), p)
   return 'ok'
+endfunction
+
+function! s:delete(p) abort
+  let p = expand(a:p)
+  if !filereadable(p) && !isdirectory(p)
+    return 'ERROR: not found'
+  endif
+  return delete(p) == 0 ? 'ok' : 'ERROR: delete failed'
 endfunction
 
 function! s:edit(p, old, new, replaceAll) abort
@@ -135,6 +144,8 @@ function! llama#tools#call(name, args) abort
     return s:read(get(args, 'path', get(args, 'file', get(args, 'file_path', ''))))
   elseif a:name ==# 'write'
     return s:write(get(args, 'path', ''), get(args, 'content', ''))
+  elseif a:name ==# 'delete'
+    return s:delete(get(args, 'path', ''))
   elseif a:name ==# 'edit'
     return s:edit(get(args, 'path', ''), get(args, 'oldString', get(args, 'old', '')), get(args, 'newString', get(args, 'new', '')), get(args, 'replaceAll', 0))
   elseif a:name ==# 'glob'
