@@ -3,6 +3,8 @@
 
 " Алиас модели: 3b, 7b, 1.3b, 2b, 4b или путь к .gguf.
 let g:llama_model = '4b'
+" let g:llama_model = '/home/vmark/MY/dev/llama/model/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf'
+
 
 " Язык ответов. Код, SQL и идентификаторы не переводятся.
 let g:llama_lang = 'ru'

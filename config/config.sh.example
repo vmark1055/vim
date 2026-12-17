@@ -21,3 +21,5 @@ LLAMA_START_TIMEOUT=180
 
 # Модель по умолчанию: 3b, 7b, 1.3b, 2b, 4b или путь к .gguf.
 LLAMA_DEFAULT_MODEL=4b
+
+# LLAMA_DEFAULT_MODEL=/home/vmark/MY/dev/llama/model/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf

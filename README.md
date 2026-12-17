@@ -92,7 +92,11 @@ let g:llama_ai_allow_bash = 0
 
 -------------------------- синхронизация изменений и коммит
 
+rsync -av --exclude='.git' ~/.config/llama-vim ~/MY/dev/vim_addon/config
+
 rsync -av --exclude='.git' ~/.vim/pack/llama/start/ ~/MY/dev/vim_addon/src/ && git -C ~/MY/dev/vim_addon add -A && git -C ~/MY/dev/vim_addon commit -m "добавление инструмента delete"
+
+
 
 проверка
 
