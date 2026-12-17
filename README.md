@@ -87,3 +87,28 @@ let g:llama_ai_allow_bash = 0
 ## Лицензия
 
 Используйте свободно в своих проектах.
+
+
+
+-------------------------- синхронизация изменений и коммит
+
+rsync -av --exclude='.git' ~/.vim/pack/llama/start/ ~/MY/dev/vim_addon/src/ && git -C ~/MY/dev/vim_addon add -A && git -C ~/MY/dev/vim_addon commit -m "добавление инструмента delete"
+
+проверка
+
+git -C ~/MY/dev/vim_addon log -1 --stat
+
+commit eebf0f09da234093a96479f170f3340aa0ce41ce (HEAD -> main)
+Author: vmark <vmark@localhost>
+Date:   Wed Dec 16 18:37:24 2026 +0700
+
+    добавление инструмента delete
+
+ src/llama-ai/autoload/llama/tools.vim | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+
+
+Для проверки, что содержимое совпадает с установленным плагином (подставьте фактический путь внутри  репозитория, если код лежит не в корне):
+     diff -rq --exclude='.git' ~/.vim/pack/llama/start/ ~/MY/dev/vim_addon/src/
+

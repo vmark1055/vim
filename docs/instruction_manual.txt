@@ -249,7 +249,37 @@ llama.vim читается при старте Vim. config.sh читается �
 
 ---
 
-## 9. Oracle (~/.config/llama-vim/oracle.env)
+## 9. Запуск других моделей
+
+Конфиг: `~/.config/llama-vim/config.sh` (root не нужен).
+
+1. Сделать модель по умолчанию (пример: `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf`).
+   - Если файл в `LLAMA_MODEL_DIR` (`$HOME/MY/dev/llama/model`):
+     ```bash
+     sed -i 's|^LLAMA_DEFAULT_MODEL=.*|LLAMA_DEFAULT_MODEL=qwen2.5-coder-1.5b-instruct-q4_k_m.gguf|' ~/.config/llama-vim/config.sh
+     ```
+   - Если файл в другом месте — полный путь:
+     ```bash
+     sed -i 's|^LLAMA_DEFAULT_MODEL=.*|LLAMA_DEFAULT_MODEL=/полный/путь/к/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf|' ~/.config/llama-vim/config.sh
+     ```
+2. Применить: перезапустить Vim или в Vim:
+   ```vim
+   :LlamaRestart
+   ```
+3. Запустить другую модель без изменения дефолта:
+   ```vim
+   :LlamaRestart /полный/путь/к/любая-модель.gguf
+   ```
+   или алиасом (`3b`, `4b`, `7b`, `1.3b`, `2b`):
+   ```vim
+   :LlamaRestart 3b
+   ```
+4. То же из shell (без root):
+   ```bash
+   ~/.vim/pack/llama/start/llama-ai/bin/llama-server-ctl restart /полный/путь/к/любая-модель.gguf
+   ```
+
+## 10. Oracle (~/.config/llama-vim/oracle.env)
 
 | Переменная | По умолчанию | Сейчас | Смысл |
 |---|---:|---:|---|
@@ -278,7 +308,7 @@ COMMIT. По умолчанию безопаснее ALLOW_WRITE=0.
 
 ---
 
-## 10. Контекст проекта
+## 11. Контекст проекта
 
 g:llama_context_chars ограничивает объём контекста. Для apply-операций (fix, refactor,
 doc, edit) бюджет автоматически снижается до 3000 символов, потому что сам фрагмент
@@ -297,7 +327,7 @@ C++-проекта укажите его корень или закоммент�
 
 ---
 
-## 11. Приватность: что обязательно проверить
+## 12. Приватность: что обязательно проверить
 
 Плагин сам по себе ходит только на localhost, и llama-server-ctl отказывается
 запускаться с чужим LLAMA_HOST. Но в текущем конфиге не отключены инструменты модели:
@@ -335,7 +365,7 @@ autoload/llama/tools.vim.
 
 ---
 
-## 12. Диагностика
+## 13. Диагностика
 
     :LlamaSelfTest       " Vim, job/channel/popupwin, curl/ctags/sqlplus, health, модели, Oracle
     :LlamaStatus
