@@ -1,0 +1,22 @@
+# Секреты и локальные конфиги
+*.env
+!*.env.example
+oracle-restore.env
+
+# Локальное состояние и отчёты
+.llama/
+*.log
+*.swp
+*.swo
+*~
+
+# Модели и большие файлы
+*.gguf
+*.bin
+*.tar.gz
+*.tgz
+*.bundle
+
+# Служебное
+.DS_Store
+__pycache__/
